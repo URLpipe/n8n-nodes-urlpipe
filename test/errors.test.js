@@ -78,11 +78,14 @@ test('429 quota_exceeded says when the credits reset', async () => {
 			used: 1000,
 			needed: 1,
 			resets_at: '2026-10-01T00:00:00Z',
+			next_plan: { name: 'Starter', monthly_price_cents: 1900, monthly_credits: 20000, max_concurrent_requests: 3 },
+			upgrade_url: 'https://urlpipe.dev/app/billing/plans',
 		},
 	});
 	assert.equal(error.httpCode, '429');
 	assert.equal(error.message, 'This organization has used its 1000 monthly credits.');
 	assert.match(error.description, /reset on 2026-10-01/);
+	assert.match(error.description, /Starter keeps you running past the free allowance: upgrade at https:\/\/urlpipe\.dev\/app\/billing\/plans\./);
 });
 
 test('429 concurrency_limit suggests Retry On Fail', async () => {
@@ -93,10 +96,24 @@ test('429 concurrency_limit suggests Retry On Fail', async () => {
 			message: 'Too many requests running.',
 			limit: 2,
 			running: 2,
+			next_plan: { name: 'Starter', monthly_price_cents: 1900, monthly_credits: 20000, max_concurrent_requests: 3 },
+			upgrade_url: 'https://urlpipe.dev/app/billing/plans',
 		},
 	});
 	assert.match(error.description, /runs 2 requests at a time/);
 	assert.match(error.description, /Retry On Fail/);
+	assert.match(error.description, /Starter runs 3 at a time: upgrade at https:\/\/urlpipe\.dev\/app\/billing\/plans\./);
+});
+
+test('429 concurrency_limit on the top plan only says to wait', async () => {
+	const error = await failWith({
+		status: 429,
+		body: { error: 'concurrency_limit', message: 'Too many requests running.', limit: 20, running: 20, next_plan: null, upgrade_url: null },
+	});
+	assert.equal(
+		error.description,
+		"Your plan runs 20 requests at a time. Turn on 'Retry On Fail' in the node settings, or send fewer items at once with a Loop Over Items node.",
+	);
 });
 
 test('429 rate_limited is retried once after Retry-After, then succeeds', async () => {

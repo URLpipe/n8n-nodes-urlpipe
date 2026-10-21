@@ -68,10 +68,31 @@ interface Explained {
 	description: string;
 }
 
+/** The plan that lifts the limit and the page that sells it, when the body names them. */
+function upgrade(body: IDataObject): { plan: IDataObject; url: string } | undefined {
+	const plan = body.next_plan;
+	const url = stringField(body, 'upgrade_url');
+	if (!plan || typeof plan !== 'object' || Array.isArray(plan) || !url) return undefined;
+	return { plan: plan as IDataObject, url };
+}
+
 function quotaDescription(body: IDataObject): string {
 	const resetsAt = stringField(body, 'resets_at');
 	const reset = resetsAt ? `Your credits reset on ${resetsAt.slice(0, 10)}. ` : '';
-	return `${reset}Add a card in the URLpipe dashboard to keep going past the free allowance. Results served from the cache are free, so a longer 'Max Age' also saves credits.`;
+	const next = upgrade(body);
+	const keepGoing = next
+		? `${String(next.plan.name)} keeps you running past the free allowance: upgrade at ${next.url}.`
+		: 'Upgrade in the URLpipe dashboard to keep going past the free allowance.';
+	return `${reset}${keepGoing} Results served from the cache are free, so a longer 'Max Age' also saves credits.`;
+}
+
+function concurrencyDescription(body: IDataObject): string {
+	const wait = `Your plan runs ${String(body.limit ?? 'a limited number of')} requests at a time. Turn on 'Retry On Fail' in the node settings, or send fewer items at once with a Loop Over Items node.`;
+	const next = upgrade(body);
+	const parallel = next?.plan.max_concurrent_requests;
+	return next && typeof parallel === 'number'
+		? `${wait} ${String(next.plan.name)} runs ${parallel} at a time: upgrade at ${next.url}.`
+		: wait;
 }
 
 function explain(statusCode: number, body: IDataObject, operation: string): Explained {
@@ -132,7 +153,7 @@ function explain(statusCode: number, body: IDataObject, operation: string): Expl
 	if (statusCode === 429 && code === 'concurrency_limit') {
 		return {
 			message: own ?? 'Too many URLpipe requests are running at once',
-			description: `Your plan runs ${String(body.limit ?? 'a limited number of')} requests at a time. Turn on 'Retry On Fail' in the node settings, or send fewer items at once with a Loop Over Items node.`,
+			description: concurrencyDescription(body),
 		};
 	}
 	if (statusCode === 429 && code === 'rate_limited') {

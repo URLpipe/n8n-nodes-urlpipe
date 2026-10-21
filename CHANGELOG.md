@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.3
+
+- When a request runs out of credits or hits the parallel limit, the error's description names the plan that lifts the limit and links to the page to upgrade.
+
 ## 0.2.2
 
 - **Scroll to Bottom** under Options scrolls the page before it is read, for as long as scrolling loads more: the whole of a listing or a feed that loads as a visitor scrolls.
